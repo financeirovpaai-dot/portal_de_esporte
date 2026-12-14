@@ -1,0 +1,1 @@
+ALTER TABLE "Atleta" ADD COLUMN "foto" TEXT;

@@ -1,0 +1,651 @@
+openapi: 3.1.0
+info:
+  title: Plataforma Eventos Esportivos API
+  version: 1.0.0
+  description: API RESTful para gerenciar competições, inscrições, pagamentos, árbitros, resultados e relatórios.
+servers:
+  - url: https://api.seusite.com/v1
+    description: Production server
+  - url: http://localhost:4000/v1
+    description: Development server
+paths:
+  /auth/register:
+    post:
+      summary: Registrar novo usuário (atleta, árbitro ou admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: Usuário criado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /auth/login:
+    post:
+      summary: Autenticar usuário e obter JWT
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Login bem‑sucedido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /competicoes:
+    get:
+      summary: Listar competições (filtro opcional)
+      parameters:
+        - in: query
+          name: modalidade
+          schema:
+            type: string
+            enum: [futebol, futsal, corrida_5km, corrida_10km, beach_tennis, outros]
+          description: Filtrar por modalidade
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [active, closed, draft]
+          description: Filtrar por status
+      responses:
+        '200':
+          description: Lista de competições
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Competicao'
+    post:
+      summary: Criar nova competição (admin)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompeticaoCreate'
+      responses:
+        '201':
+          description: Competição criada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Competicao'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /competicoes/{id}:
+    get:
+      summary: Obter detalhes da competição
+      parameters:
+        - $ref: '#/components/parameters/CompeticaoId'
+      responses:
+        '200':
+          description: Detalhes da competição
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompeticaoDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      summary: Atualizar competição (admin)
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CompeticaoId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompeticaoUpdate'
+      responses:
+        '200':
+          description: Competição atualizada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Competicao'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /inscricoes:
+    post:
+      summary: Registrar inscrição (atleta)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InscricaoCreate'
+      responses:
+        '201':
+          description: Inscrição criada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Inscricao'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /inscricoes/{id}/pagamento:
+    post:
+      summary: Criar ou reutilizar checkout Mercado Pago
+      description: Cria um checkout hospedado que oferece Pix e cartões de crédito/débito.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '201':
+          description: Checkout criado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentCheckoutResponse'
+        '200':
+          description: Checkout pendente existente reutilizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentCheckoutResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Inscrição já confirmada
+        '502':
+          description: Falha ao criar checkout no Mercado Pago
+        '503':
+          description: Integração do Mercado Pago não configurada
+  /equipes/{id}/categorias/pagamento:
+    post:
+      summary: Criar checkout para categorias de uma equipe
+      description: Cria um checkout individual ou agrupado para categorias pendentes da mesma competição. O valor é calculado no servidor; participações cadastradas antes da ativação da cobrança permanecem sem cobrança.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [categoriaIds]
+              properties:
+                categoriaIds:
+                  type: array
+                  minItems: 1
+                  uniqueItems: true
+                  items:
+                    type: string
+                    format: uuid
+      responses:
+        '201':
+          description: Checkout criado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentCheckoutResponse'
+        '200':
+          description: Checkout pendente existente reutilizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentCheckoutResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Categoria não está pendente ou possui checkout ativo diferente
+        '502':
+          description: Falha ao criar checkout no Mercado Pago
+        '503':
+          description: Integração do Mercado Pago não configurada
+  /mercadopago/config:
+    get:
+      summary: Consultar configuração do Mercado Pago (admin)
+      description: Retorna somente o estado da configuração; credenciais e segredos nunca são retornados.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Estado da configuração
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MercadoPagoConfiguration'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    put:
+      summary: Salvar configuração do Mercado Pago (admin)
+      description: Credenciais fornecidas são criptografadas antes de serem armazenadas. Campos de segredo em branco permanecem inalterados.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MercadoPagoConfigurationUpdate'
+      responses:
+        '200':
+          description: Configuração salva sem retornar credenciais
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MercadoPagoConfiguration'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          description: Chave de criptografia ou configuração indisponível
+  /mercadopago/test/connection:
+    post:
+      summary: Validar credenciais da conta Mercado Pago (admin)
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Conta validada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MercadoPagoConnectionTest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '502':
+          description: Mercado Pago recusou ou não respondeu à validação
+        '503':
+          description: Integração não configurada
+  /mercadopago/test/pix:
+    post:
+      summary: Criar PIX sandbox de R$ 1,00 (admin)
+      description: Disponível somente com access token TEST- e e-mail de um comprador de teste. Não cria cobrança real nem registro de pagamento no sistema.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MercadoPagoPixTestRequest'
+      responses:
+        '201':
+          description: PIX sandbox criado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MercadoPagoPixTestResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: PIX de teste exige credenciais de sandbox TEST-
+        '502':
+          description: Falha ao criar o PIX de teste no Mercado Pago
+        '503':
+          description: Integração não configurada
+  /mercadopago/webhook:
+    post:
+      summary: Receber notificações de pagamento do Mercado Pago
+      description: Endpoint público; valida a assinatura e consulta o pagamento diretamente no Mercado Pago antes de atualizar a inscrição ou categorias da equipe.
+      parameters:
+        - name: x-signature
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: x-request-id
+          in: header
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Notificação processada ou não relacionada a pagamento
+        '401':
+          description: Assinatura inválida
+        '502':
+          description: Não foi possível consultar o pagamento no Mercado Pago
+        '503':
+          description: Integração do Mercado Pago não configurada
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    CompeticaoId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  responses:
+    BadRequest:
+      description: Requisição inválida
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: Falha de autenticação
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: Permissão negada
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Recurso não encontrado
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    RegisterRequest:
+      type: object
+      required: [email, password, role]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+        role:
+          type: string
+          enum: [admin, athlete, referee]
+        name:
+          type: string
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+    AuthResponse:
+      type: object
+      properties:
+        token:
+          type: string
+        refreshToken:
+          type: string
+        user:
+          $ref: '#/components/schemas/User'
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        role:
+          type: string
+    Competicao:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        nome:
+          type: string
+        modalidade:
+          type: string
+        status:
+          type: string
+    CompeticaoCreate:
+      allOf:
+        - $ref: '#/components/schemas/Competicao'
+        - type: object
+          required: [nome, modalidade]
+          properties:
+            categorias:
+              type: array
+              minItems: 1
+              items:
+                $ref: '#/components/schemas/CategoriaInput'
+    CompeticaoUpdate:
+      type: object
+      properties:
+        nome:
+          type: string
+        modalidade:
+          type: string
+        status:
+          type: string
+        categorias:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/CategoriaInput'
+    CompeticaoDetail:
+      allOf:
+        - $ref: '#/components/schemas/Competicao'
+        - type: object
+          properties:
+            categorias:
+              type: array
+              items:
+                $ref: '#/components/schemas/Categoria'
+            jogos:
+              type: array
+              items:
+                $ref: '#/components/schemas/Jogo'
+    Categoria:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        nome:
+          type: string
+        valorInscricao:
+          type: number
+          format: decimal
+        idadeMin:
+          type: integer
+          nullable: true
+        idadeMax:
+          type: integer
+          nullable: true
+    CategoriaInput:
+      type: object
+      required: [nome]
+      properties:
+        id:
+          type: string
+          format: uuid
+        nome:
+          type: string
+        valorInscricao:
+          type: number
+          format: decimal
+          default: 0
+        idadeMin:
+          type: integer
+          nullable: true
+        idadeMax:
+          type: integer
+          nullable: true
+    Jogo:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        dataHora:
+          type: string
+          format: date-time
+        local:
+          type: string
+    InscricaoCreate:
+      type: object
+      required: [atletaId, categoriaId]
+      properties:
+        atletaId:
+          type: string
+          format: uuid
+        equipeId:
+          type: string
+          format: uuid
+        categoriaId:
+          type: string
+          format: uuid
+    Inscricao:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+    PaymentCheckoutResponse:
+      type: object
+      required: [pagamento, checkoutUrl]
+      properties:
+        pagamento:
+          type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+            status:
+              type: string
+              enum: [PENDENTE, EM_PROCESSAMENTO]
+        checkoutUrl:
+          type: string
+          format: uri
+    MercadoPagoConfiguration:
+      type: object
+      required: [accessTokenConfigured, webhookSecretConfigured, accessTokenMode, appUrl, webhookUrl, readyForPayments, encryptionReady]
+      properties:
+        accessTokenConfigured:
+          type: boolean
+        webhookSecretConfigured:
+          type: boolean
+        accessTokenMode:
+          type: string
+          enum: [sandbox, production]
+          nullable: true
+        appUrl:
+          type: string
+        webhookUrl:
+          type: string
+        readyForPayments:
+          type: boolean
+        encryptionReady:
+          type: boolean
+        updatedAt:
+          type: string
+          format: date-time
+    MercadoPagoConfigurationUpdate:
+      type: object
+      properties:
+        accessToken:
+          type: string
+          description: TEST- para sandbox ou APP_USR- para produção
+        webhookSecret:
+          type: string
+        appUrl:
+          type: string
+          format: uri
+        webhookUrl:
+          type: string
+          format: uri
+    MercadoPagoConnectionTest:
+      type: object
+      required: [id, nickname]
+      properties:
+        id:
+          type: string
+        nickname:
+          type: string
+          nullable: true
+    MercadoPagoPixTestRequest:
+      type: object
+      required: [payerEmail]
+      properties:
+        payerEmail:
+          type: string
+          format: email
+    MercadoPagoPixTestResponse:
+      type: object
+      required: [id, status, qrCode, qrCodeBase64, ticketUrl]
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+        qrCode:
+          type: string
+        qrCodeBase64:
+          type: string
+          contentEncoding: base64
+        ticketUrl:
+          type: string
+          format: uri
+          nullable: true
+    Error:
+      type: object
+      properties:
+        message:
+          type: string
+        code:
+          type: integer

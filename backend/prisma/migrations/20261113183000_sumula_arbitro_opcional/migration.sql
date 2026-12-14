@@ -1,0 +1,1 @@
+ALTER TABLE "Sumula" ALTER COLUMN "arbitroId" DROP NOT NULL;

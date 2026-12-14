@@ -1,0 +1,1 @@
+ALTER TABLE "Equipe" ADD COLUMN "escudo" TEXT;
