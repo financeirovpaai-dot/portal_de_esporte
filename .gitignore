@@ -1,0 +1,18 @@
+# Dependências
+node_modules/
+
+# Build
+dist/
+
+# Variáveis de ambiente (nunca commitar segredos)
+.env
+.env.*
+!.env.example
+
+# Logs / SO
+*.log
+.DS_Store
+Thumbs.db
+
+# Vercel
+.vercel
